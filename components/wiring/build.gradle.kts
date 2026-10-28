@@ -18,4 +18,5 @@ dependencies {
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")
     implementation("io.ktor:ktor-serialization-kotlinx-json-jvm:$ktorVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    api("io.dropwizard.metrics:metrics-core:4.2.0")   // RequestMetrics exposes MetricRegistry/Meter to the apps
 }

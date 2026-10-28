@@ -8,8 +8,11 @@ import io.initialcapacity.househack.rentcast.FakeRentCastClient
 import io.initialcapacity.househack.rentcast.HttpRentCastClient
 import io.initialcapacity.househack.rentcast.RentCastClient
 import io.initialcapacity.househack.wiring.Dependencies
+import io.initialcapacity.househack.wiring.RequestMetrics
 import io.initialcapacity.househack.wiring.Workers
+import io.initialcapacity.househack.wiring.countRequests
 import io.initialcapacity.househack.wiring.healthRoute
+import io.initialcapacity.househack.wiring.metricsRoute
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -37,7 +40,9 @@ fun Application.module(
     startWorkers: Set<String> = emptySet(),
     rentCast: RentCastClient? = null,
     clock: Clock = Clock.systemUTC(),
+    metrics: RequestMetrics = RequestMetrics(),
 ) {
+    countRequests(metrics)
     install(FreeMarker) {
         templateLoader = ClassTemplateLoader(this::class.java.classLoader, "templates")
         outputFormat = HTMLOutputFormat.INSTANCE   // listing data comes from third parties: escape everything by default
@@ -54,6 +59,7 @@ fun Application.module(
         reportRoutes(deps)
         apiRoutes(deps)
         healthRoute(deps)
+        metricsRoute(metrics)
         staticResources("/static/styles", "static/styles")
         staticResources("/static/images", "static/images")
     }
