@@ -1,5 +1,6 @@
 package io.initialcapacity.househack.analyzer
 
+import io.initialcapacity.househack.listings.Analysis
 import io.initialcapacity.househack.listings.AnalysisRepository
 import io.initialcapacity.househack.listings.ListingRepository
 import io.initialcapacity.househack.listings.ParcelFactRepository
@@ -16,6 +17,8 @@ class AnalyzeListingWorker(
     private val rents: RentEstimateRepository,
     private val profiles: ProfileRepository,
     private val analyses: AnalysisRepository,
+    /** Called with each saved analysis; the wiring uses it to publish alert events. */
+    private val onAnalyzed: (Analysis) -> Unit = {},
     override val name: String = "data-analyzer",
 ) : Worker<AnalyzeListingTask> {
     private val logger = LoggerFactory.getLogger(this.javaClass)
@@ -27,8 +30,9 @@ class AnalyzeListingWorker(
         val listingId = listing.id!!
         val analysis = analyzer.analyze(profile, listing, parcels.findForListing(listingId), rents.findForListing(listingId))
         if (analysis != null) {
-            analyses.upsert(analysis)
+            val saved = analyses.upsert(analysis)
             logger.info("analyzed listing {}: net monthly cost {}", listingId, "%.0f".format(analysis.netMonthlyCost))
+            onAnalyzed(saved)
         } else if (analyses.deleteForListing(listingId, profile.id!!) > 0) {
             logger.info("listing {} no longer qualifies; removed from the ranking", listingId)
         }

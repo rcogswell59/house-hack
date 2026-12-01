@@ -26,6 +26,8 @@ services:
       APP: /opt/applications/basic-server.jar
       DATABASE_URL: postgres://househack:househack@postgres:5432/househack
       RENTCAST_API_KEY: ${RENTCAST_API_KEY:-}
+      RUN_WORKERS: notifier   # consumes alert events the data-analyzer container publishes
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
 
   data-collector:
     image: househack

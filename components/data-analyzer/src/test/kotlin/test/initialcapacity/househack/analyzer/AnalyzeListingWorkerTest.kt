@@ -7,6 +7,7 @@ import io.initialcapacity.househack.analyzer.ProgramRuleEngine
 import io.initialcapacity.househack.analyzer.ProgramRuleRepository
 import io.initialcapacity.househack.analyzer.StaleAnalysisWorkFinder
 import io.initialcapacity.househack.db.DatabaseTemplate
+import io.initialcapacity.househack.listings.Analysis
 import io.initialcapacity.househack.listings.AnalysisRepository
 import io.initialcapacity.househack.listings.Listing
 import io.initialcapacity.househack.listings.ListingRepository
@@ -98,5 +99,21 @@ class AnalyzeListingWorkerTest {
 
         assertNull(analyses.findForListing(saved.id!!, profile.id!!))
         assertEquals(0, analyses.rankedForProfile(profile.id!!).size)
+    }
+
+    @Test
+    fun worker_hands_each_saved_analysis_to_the_publisher() {
+        val published = mutableListOf<Analysis>()
+        val publishing = AnalyzeListingWorker(analyzer, listings, parcels, rents, profiles, analyses, { published.add(it) })
+        val profile = profiles.save(BuyerProfile.defaults())
+        val scored = listings.upsertSeen(listing("a"), t0)
+        rents.save(RentEstimate(scored.id!!, 1800.0, null, null, 2, null))
+        val unscored = listings.upsertSeen(listing("no-rent"), t0)
+
+        publishing.execute(AnalyzeListingTask(scored.id!!, profile.id!!))
+        publishing.execute(AnalyzeListingTask(unscored.id!!, profile.id!!))
+
+        assertEquals(listOf(scored.id), published.map { it.listingId })
+        assertNotNull(published.single().id)
     }
 }

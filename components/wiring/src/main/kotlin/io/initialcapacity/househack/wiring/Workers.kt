@@ -1,5 +1,11 @@
 package io.initialcapacity.househack.wiring
 
+import io.initialcapacity.househack.alerts.Alert
+import io.initialcapacity.househack.alerts.AlertSender
+import io.initialcapacity.househack.alerts.AlertSenders
+import io.initialcapacity.househack.alerts.DeliverAlertWorker
+import io.initialcapacity.househack.alerts.PendingAlertWorkFinder
+import io.initialcapacity.househack.alerts.TopTenAlertPublisher
 import io.initialcapacity.househack.analyzer.AnalyzeListingTask
 import io.initialcapacity.househack.analyzer.AnalyzeListingWorker
 import io.initialcapacity.househack.analyzer.ListingAnalyzer
@@ -20,12 +26,16 @@ import java.time.Clock
 import java.time.ZoneOffset
 
 /**
- * Builds the schedulers each process runs. Locally each app runs one set; on Render the web process runs both
- * (RUN_WORKERS=collector,analyzer) so the free tier needs a single service.
+ * Builds the schedulers each process runs. Locally each app runs one set; on Render the web process runs all three
+ * (RUN_WORKERS=collector,analyzer,notifier) so the free tier needs a single service.
+ *
+ * Event collaboration: the analyzer publishes "entered top 10" events to alert_events; the notifier consumes them.
+ * Neither knows about the other; the event log is the only contract between them.
  */
 object Workers {
     const val COLLECTOR = "collector"
     const val ANALYZER = "analyzer"
+    const val NOTIFIER = "notifier"
     const val COUNTY = "Brevard"
 
     fun start(
@@ -34,11 +44,13 @@ object Workers {
         rentCast: RentCastClient,
         clock: Clock = Clock.systemUTC(),
         parcelSource: ParcelSource = FloridaCadastralClient(),
+        alertSender: AlertSender = AlertSenders.fromEnv(),
     ): List<WorkScheduler<*>> = names.map { name ->
         when (name) {
             COLLECTOR -> collector(deps, rentCast, clock, parcelSource)
             ANALYZER -> analyzer(deps, clock)
-            else -> throw IllegalArgumentException("unknown worker set '$name'; expected $COLLECTOR or $ANALYZER")
+            NOTIFIER -> notifier(deps, alertSender, clock)
+            else -> throw IllegalArgumentException("unknown worker set '$name'; expected $COLLECTOR, $ANALYZER or $NOTIFIER")
         }.also { it.start() }
     }
 
@@ -62,7 +74,14 @@ object Workers {
     fun analyzer(deps: Dependencies, clock: Clock): WorkScheduler<AnalyzeListingTask> {
         val year = clock.instant().atZone(ZoneOffset.UTC).year
         val engine = ProgramRuleEngine(deps.programRules.forYear(year, COUNTY).ifEmpty { deps.programRules.forYear(2026, COUNTY) })
-        val worker = AnalyzeListingWorker(ListingAnalyzer(engine), deps.listings, deps.parcels, deps.rents, deps.profiles, deps.analyses)
+        val publisher = TopTenAlertPublisher(deps.analyses, deps.alerts)
+        val worker = AnalyzeListingWorker(
+            ListingAnalyzer(engine), deps.listings, deps.parcels, deps.rents, deps.profiles, deps.analyses, publisher::onAnalyzed,
+        )
         return WorkScheduler(StaleAnalysisWorkFinder(deps.listings, deps.profiles), mutableListOf(worker), delay = 60)
     }
+
+    /** Consumes alert events every 30 seconds and delivers them (webhook if ALERT_WEBHOOK_URL is set, else the log). */
+    fun notifier(deps: Dependencies, sender: AlertSender, clock: Clock): WorkScheduler<Alert> =
+        WorkScheduler(PendingAlertWorkFinder(deps.alerts), mutableListOf(DeliverAlertWorker(deps.alerts, sender, clock)), delay = 30)
 }

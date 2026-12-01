@@ -13,6 +13,7 @@ dependencies {
     api(project(":components:parcel-import"))
     api(project(":components:data-collector"))
     api(project(":components:data-analyzer"))
+    api(project(":components:alerts"))
 
     api("io.ktor:ktor-client-core-jvm:$ktorVersion")   // HttpRentCastClient/FloridaCadastralClient take an engine parameter
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")

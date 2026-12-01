@@ -36,7 +36,8 @@ Environment variables:
 | `DATABASE_URL` | all apps | JDBC URL or Render/Heroku `postgres://user:pass@host/db` |
 | `TEST_DATABASE_URL` | tests | defaults to `jdbc:postgresql://localhost:5432/househack_test?user=househack&password=househack` |
 | `RENTCAST_API_KEY` | web (with workers), collector | optional; without it the app uses six canned Brevard listings |
-| `RUN_WORKERS` | web | `collector,analyzer` runs both schedulers inside the web process (Render free tier) |
+| `RUN_WORKERS` | web | any of `collector,analyzer,notifier`; Render runs all three inside the web process (free tier) |
+| `ALERT_WEBHOOK_URL` | notifier | optional; alerts are POSTed here as text (works with `https://ntfy.sh/<topic>` for phone push). Unset = log only |
 | `PORT` | all apps | defaults 8888 / 8886 / 8887 |
 
 Manual build: `./gradlew clean build`, then `java -jar applications/basic-server/build/libs/basic-server.jar`.
@@ -73,8 +74,13 @@ A free web service sleeps after 15 minutes without traffic, and the daily pipeli
 | Integration tests | Ktor `testApplication` against a real Postgres (`applications/*/src/test`) |
 | Test doubles | `FakeRentCastClient`, `FakeParcelSource`, Ktor `MockEngine`, fixed `Clock` |
 | Continuous integration | `.github/workflows/ci.yml` (Gradle build with a Postgres service) |
-| Monitoring | `/health` on every process, structured logging |
-| Event messaging, continuous delivery | planned (A-level) |
+| Monitoring | `/health` and `/metrics` (Dropwizard request rates) on every process, structured JSON logging |
+| Event collaboration messaging | analyzer publishes `entered_top_10` events to `alert_events`; the notifier consumes and delivers them (`components/alerts`, `/api/alerts`) |
+| Continuous delivery | `render.yaml`: `autoDeployTrigger: checksPass` deploys `main` after CI passes |
+
+## Alerts (event collaboration)
+
+When the analyzer saves an analysis that puts a listing in the profile's top 10, it publishes an `entered_top_10` event to the `alert_events` table. A unique index makes that once per listing, so re-analysis never re-alerts. The notifier worker polls every 30 seconds, claims each undelivered event with a conditional update (so two notifier threads or processes never send the same one), and delivers it through `ALERT_WEBHOOK_URL` or the log. A failed send releases the claim and is retried on the next poll. The analyzer and notifier share only the event log, never a function call, and in Docker Compose they run in separate containers.
 
 ## Caveats
 

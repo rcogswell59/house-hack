@@ -1,5 +1,6 @@
 package io.initialcapacity.househack.wiring
 
+import io.initialcapacity.househack.alerts.AlertEventRepository
 import io.initialcapacity.househack.analyzer.ProgramRuleRepository
 import io.initialcapacity.househack.db.DatabaseTemplate
 import io.initialcapacity.househack.listings.AnalysisRepository
@@ -20,4 +21,5 @@ class Dependencies(val dataSource: DataSource) {
     val analyses = AnalysisRepository(db)
     val budget = ApiBudgetRepository(db)
     val programRules = ProgramRuleRepository(db)
+    val alerts = AlertEventRepository(db)
 }

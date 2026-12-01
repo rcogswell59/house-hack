@@ -55,6 +55,22 @@ fun Route.apiRoutes(deps: Dependencies) {
             put("analysis", analysis?.let { AnalysisDto.from(it) } ?: kotlinx.serialization.json.JsonNull)
         })
     }
+
+    /** Recent alert events (published by the analyzer, delivered by the notifier), newest first. */
+    get("/api/alerts") {
+        val profile = deps.profiles.findFirst() ?: run { call.respond(emptyList<AlertDto>()); return@get }
+        call.respond(deps.alerts.recentForProfile(profile.id!!).map(AlertDto::from))
+    }
+}
+
+@Serializable
+data class AlertDto(
+    val id: Long, val listingId: Long, val kind: String, val message: String, val createdAt: String, val deliveredAt: String?,
+) {
+    companion object {
+        fun from(a: io.initialcapacity.househack.alerts.Alert) =
+            AlertDto(a.id, a.listingId, a.kind, a.message(), a.createdAt.toString(), a.deliveredAt?.toString())
+    }
 }
 
 private val json = Json { ignoreUnknownKeys = true }
